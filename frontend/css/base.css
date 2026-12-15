@@ -1,0 +1,217 @@
+:root {
+  color-scheme: light;
+
+  --font-sans: "Segoe UI", "Inter", "Helvetica Neue", Arial, system-ui, sans-serif;
+  --font-mono: "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+
+  --color-canvas: #f3f7fb;
+  --color-surface: #ffffff;
+  --color-surface-raised: #fbfdff;
+  --color-ink: #10243d;
+  --color-ink-soft: #415673;
+  --color-muted: #5c6f88;
+  --color-line: #dbe5ef;
+  --color-line-strong: #c3d3e2;
+
+  --color-navy: #0a2342;
+  --color-navy-deep: #071a32;
+  --color-brand: #0b5e7d;
+  --color-brand-strong: #084b64;
+  --color-brand-soft: #e8f4f8;
+  --color-sky: #1597c4;
+  --color-gold: #f0b94a;
+  --color-gold-soft: #fff6dd;
+  --color-gold-strong: #91620a;
+
+  --color-success: #087443;
+  --color-success-soft: #e9f7f0;
+  --color-warning: #8a5a00;
+  --color-warning-soft: #fff4d6;
+  --color-warning-line: #e9c56a;
+  --color-danger: #b42318;
+  --color-danger-soft: #fef0ef;
+
+  --focus-ring: #0b5e7d;
+  --focus-ring-inverse: #ffd479;
+
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-pill: 999px;
+
+  --shadow-sm: 0 1px 2px rgba(16, 36, 61, 0.06), 0 1px 3px rgba(16, 36, 61, 0.05);
+  --shadow-md: 0 12px 30px rgba(16, 36, 61, 0.08);
+  --shadow-lg: 0 24px 70px rgba(7, 26, 50, 0.22);
+  --shadow-brand: 0 10px 24px rgba(11, 94, 125, 0.22);
+
+  --container-width: 1160px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--color-ink);
+  background-color: var(--color-canvas);
+  background-image:
+    radial-gradient(1100px 520px at 88% -8%, rgba(21, 151, 196, 0.14), transparent 62%),
+    radial-gradient(900px 480px at -8% 8%, rgba(240, 185, 74, 0.14), transparent 58%);
+  background-repeat: no-repeat;
+  -webkit-font-smoothing: antialiased;
+}
+
+body.modal-open {
+  overflow: hidden;
+}
+
+h1,
+h2,
+h3,
+p,
+dl,
+dd,
+dt,
+ul,
+ol,
+fieldset {
+  margin: 0;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.16;
+  letter-spacing: -0.02em;
+}
+
+h1 {
+  font-size: clamp(1.9rem, 4vw, 2.6rem);
+  font-weight: 750;
+}
+
+h2 {
+  font-size: clamp(1.25rem, 2.2vw, 1.55rem);
+  font-weight: 700;
+}
+
+h3 {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+p {
+  color: var(--color-ink-soft);
+}
+
+ul,
+ol {
+  padding: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+svg {
+  display: block;
+}
+
+a {
+  color: var(--color-brand);
+}
+
+::selection {
+  background: rgba(240, 185, 74, 0.55);
+  color: var(--color-navy);
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.site-header :focus-visible,
+.site-footer :focus-visible {
+  outline-color: var(--focus-ring-inverse);
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0 0 0 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+.skip-link {
+  position: absolute;
+  top: -100px;
+  left: 16px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+  background: var(--color-gold);
+  color: var(--color-navy);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  top: 0;
+}
+
+.noscript-message {
+  position: fixed;
+  inset: auto 16px 16px 16px;
+  z-index: 200;
+  padding: 14px 18px;
+  border: 1px solid var(--color-warning-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+  box-shadow: var(--shadow-md);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  html {
+    scroll-behavior: auto !important;
+  }
+}

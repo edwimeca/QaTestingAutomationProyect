@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0a2342" />
+    <meta
+      name="description"
+      content="EEMC Airline Web Check-in - a QA automation training playground with realistic flows, accessible controls, and a versioned REST API."
+    />
+    <title>EEMC Airline · Web Check-in</title>
+    <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./css/base.css" />
+    <link rel="stylesheet" href="./css/layout.css" />
+    <link rel="stylesheet" href="./css/components.css" />
+    <link rel="stylesheet" href="./css/views.css" />
+    <script type="module" src="./js/app.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+
+    <header class="site-header">
+      <div class="container site-header__inner">
+        <div class="brand">
+          <span class="brand__mark" aria-hidden="true">
+            <svg class="brand__plane" viewBox="0 0 64 64" fill="none" focusable="false">
+              <path
+                d="M32 5.5c2.7 0 4.4 2.5 4.4 6.4v12.8l19.1 11.5v5.4l-19.1-5.8v11.6l5.5 4.3v4.7L32 54.2l-9.9 2.2v-4.7l5.5-4.3V35.8l-19.1 5.8v-5.4l19.1-11.5V11.9c0-3.9 1.7-6.4 4.4-6.4Z"
+                fill="currentColor"
+              />
+            </svg>
+          </span>
+          <span class="brand__text">
+            <span class="brand__name">EEMC Airline</span>
+            <span class="brand__subtitle">Web Check-in</span>
+          </span>
+        </div>
+        <span class="qa-badge">QA training playground</span>
+      </div>
+    </header>
+
+    <nav class="workflow" aria-label="Check-in progress">
+      <div class="container">
+        <ol class="workflow__list" id="workflow-steps">
+          <li class="workflow__step is-current" data-step="1" aria-current="step">
+            <span class="workflow__number" aria-hidden="true">1</span>
+            <span class="workflow__label">Find booking</span>
+          </li>
+          <li class="workflow__step" data-step="2">
+            <span class="workflow__number" aria-hidden="true">2</span>
+            <span class="workflow__label">Seat &amp; check-in</span>
+          </li>
+          <li class="workflow__step" data-step="3">
+            <span class="workflow__number" aria-hidden="true">3</span>
+            <span class="workflow__label">Confirmation</span>
+          </li>
+        </ol>
+      </div>
+    </nav>
+
+    <main class="site-main" id="main-content" tabindex="-1">
+      <div class="container">
+        <div id="view-root"></div>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container site-footer__inner">
+        <p class="site-footer__copy">© 2026 EEMC Airline · QA Automation Training Playground</p>
+        <p class="site-footer__version">
+          <span>App version</span>
+          <span class="site-footer__version-value" data-testid="app-version">v1.0.0-qa</span>
+        </p>
+      </div>
+    </footer>
+
+    <div id="modal-root"></div>
+
+    <noscript>
+      <div class="noscript-message">EEMC Airline Web Check-in requires JavaScript to be enabled.</div>
+    </noscript>
+  </body>
+</html>

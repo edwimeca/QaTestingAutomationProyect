@@ -1,0 +1,27 @@
+{
+  "name": "eemc-airline-web-checkin",
+  "version": "1.0.0-qa",
+  "private": true,
+  "description": "EEMC Airline Web Check-in - a QA automation training playground with a versioned REST API and modular frontend.",
+  "type": "module",
+  "engines": {
+    "node": ">=18.18.0"
+  },
+  "scripts": {
+    "start": "node backend/src/server.js",
+    "dev": "node --watch backend/src/server.js",
+    "test": "node --test backend/tests/api.test.js",
+    "test:api": "node --test backend/tests/api.test.js"
+  },
+  "keywords": [
+    "qa",
+    "test-automation",
+    "express",
+    "web-checkin",
+    "training"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

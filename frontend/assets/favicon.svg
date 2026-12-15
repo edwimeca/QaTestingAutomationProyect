@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="EEMC Airline plane">
+  <rect width="64" height="64" rx="14" fill="#f0b94a" />
+  <path
+    d="M32 5.5c2.7 0 4.4 2.5 4.4 6.4v12.8l19.1 11.5v5.4l-19.1-5.8v11.6l5.5 4.3v4.7L32 54.2l-9.9 2.2v-4.7l5.5-4.3V35.8l-19.1 5.8v-5.4l19.1-11.5V11.9c0-3.9 1.7-6.4 4.4-6.4Z"
+    fill="#0a2342"
+  />
+</svg>
