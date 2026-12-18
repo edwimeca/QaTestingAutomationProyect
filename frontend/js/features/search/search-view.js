@@ -115,7 +115,7 @@ export function createSearchView({ api, navigate, notice = null }) {
                 required
                 aria-describedby="booking-reference-hint booking-reference-error"
               />
-              <p class="field__hint" id="booking-reference-hint">Try REF100 for a repeatable end-to-end flow.</p>
+              <p class="field__hint" id="booking-reference-hint">Try REF100 to start the check-in flow.</p>
               <p class="field__error" id="booking-reference-error" hidden></p>
             </div>
 
@@ -184,8 +184,9 @@ export function createSearchView({ api, navigate, notice = null }) {
           </ul>
 
           <p class="test-data-note">
-            <strong>Repeatable by design:</strong> REF100 and REF300 stay eligible after every
-            completed check-in. REF200 is always already checked in.
+            <strong>Stateful test data:</strong> REF100 and REF300 start eligible and become checked
+            in after a successful flow. REF200 is seeded as already checked in. Run
+            <code>npm run db:reset</code> to restore the fixtures.
           </p>
         </div>
       </aside>

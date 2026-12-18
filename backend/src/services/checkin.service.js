@@ -1,10 +1,9 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { ApiError, validationError } from '../errors/api-error.js';
-import { checkinRepository } from '../repositories/checkin.repository.js';
-import { passengerRepository } from '../repositories/passenger.repository.js';
+import { validationError } from '../errors/api-error.js';
+import { passengerAlreadyCheckedInError, passengerNotFoundError } from '../errors/domain-errors.js';
 import { normalizeText } from '../utils/normalize.js';
+import { toPassengerView } from '../utils/passenger-view.js';
 import { parseSeat } from '../utils/seats.js';
-import { toPassengerView } from './booking.service.js';
 
 export const BAGGAGE_OPTIONS = Object.freeze([
   Object.freeze({ code: 'personal-item', label: 'Personal item only' }),
@@ -49,15 +48,17 @@ function createConfirmationCode() {
   return `EEMC-${randomBytes(3).toString('hex').toUpperCase()}`;
 }
 
-function toCheckInView(record) {
+function toCheckInView(record, passenger) {
+  const baggage = BAGGAGE_BY_CODE.get(record.baggageCode) ?? BAGGAGE_OPTIONS[0];
+
   return {
     confirmationCode: record.confirmationCode,
     checkedInAt: record.checkedInAt,
     seat: record.seat,
-    baggage: record.baggage,
+    baggage: { code: baggage.code, label: baggage.label },
     frequentFlyerNumber: record.frequentFlyerNumber,
     boardingPass: {
-      deliveryEmail: record.email,
+      deliveryEmail: passenger.email,
       deliveryStatus: 'queued',
       subject: 'Your EEMC Airline boarding pass',
     },
@@ -65,81 +66,95 @@ function toCheckInView(record) {
 }
 
 /**
- * Performs a simulated check-in.
+ * Check-in service for the booking + seat flow used by the web UI.
  *
- * Important: this function never flips passenger.checkedIn. Check-ins are
- * written to the separate audit repository, so demo/test passengers can run
- * the full flow repeatedly without a server restart. REF200 is blocked by its
- * seeded checkedIn: true flag.
+ * Unlike the legacy simulation, a successful check-in persists both the
+ * passenger's `checked_in` flag/timestamp and an audit record in SQLite. Once
+ * checked in, the passenger returns 409 until reset or deleted.
  */
-export function checkIn(payload = {}) {
-  const bookingReference = normalizeText(payload.bookingReference);
-  const surname = normalizeText(payload.surname);
-  const details = [];
-
-  if (!bookingReference) {
-    details.push({ field: 'bookingReference', message: 'Booking reference is required.' });
-  }
-  if (!surname) {
-    details.push({ field: 'surname', message: 'Surname is required.' });
-  }
-  if (details.length > 0) {
-    throw validationError(details, 'Booking reference and surname are required.');
-  }
-
-  const passenger = passengerRepository.findByBookingReferenceAndSurname(bookingReference, surname);
-
-  if (!passenger) {
-    throw new ApiError({
-      status: 404,
-      code: 'PASSENGER_NOT_FOUND',
-      message: 'Passenger Not found',
-    });
-  }
-
-  if (passenger.checkedIn) {
-    throw new ApiError({
-      status: 409,
-      code: 'PASSENGER_ALREADY_CHECKED_IN',
-      message: 'Passenger already check-in',
-    });
-  }
-
-  const seat = parseSeat(payload.seat);
-  if (!seat) {
-    details.push({ field: 'seat', message: 'Choose a seat from row 1-9 and letter A-C.' });
-  }
-
-  if (payload.acceptedPolicies !== true) {
-    details.push({ field: 'acceptedPolicies', message: 'Accept the travel policies before checking in.' });
-  }
-
-  const baggage = resolveBaggage(payload.baggage, details);
-  const frequentFlyerNumber = resolveFrequentFlyerNumber(payload.frequentFlyerNumber, details);
-
-  if (details.length > 0) {
-    throw validationError(details);
-  }
-
-  const checkedInAt = new Date().toISOString();
-  const record = {
-    id: randomUUID(),
-    passengerId: passenger.id,
-    bookingReference: passenger.bookingReference,
-    surname: passenger.surname,
-    flightNumber: passenger.flightNumber,
-    email: passenger.email,
-    seat,
-    baggage,
-    frequentFlyerNumber,
-    checkedInAt,
-    confirmationCode: createConfirmationCode(),
-  };
-
-  checkinRepository.save(record);
-
+export function createCheckinService({
+  passengerRepository,
+  checkinRepository,
+  runInTransaction = (operation) => operation(),
+}) {
   return {
-    passenger: toPassengerView(passenger),
-    checkIn: toCheckInView(record),
+    checkIn(payload = {}) {
+      const bookingReference = normalizeText(payload.bookingReference);
+      const surname = normalizeText(payload.surname);
+      const details = [];
+
+      if (!bookingReference) {
+        details.push({ field: 'bookingReference', message: 'Booking reference is required.' });
+      }
+      if (!surname) {
+        details.push({ field: 'surname', message: 'Surname is required.' });
+      }
+      if (details.length > 0) {
+        throw validationError(details, 'Booking reference and surname are required.');
+      }
+
+      const passenger = passengerRepository.findByBookingReferenceAndSurname(
+        bookingReference,
+        surname,
+      );
+
+      if (!passenger) {
+        throw passengerNotFoundError();
+      }
+
+      if (passenger.checkedIn) {
+        throw passengerAlreadyCheckedInError();
+      }
+
+      const seat = parseSeat(payload.seat);
+      if (!seat) {
+        details.push({ field: 'seat', message: 'Choose a seat from row 1-9 and letter A-C.' });
+      }
+
+      if (payload.acceptedPolicies !== true) {
+        details.push({
+          field: 'acceptedPolicies',
+          message: 'Accept the travel policies before checking in.',
+        });
+      }
+
+      const baggage = resolveBaggage(payload.baggage, details);
+      const frequentFlyerNumber = resolveFrequentFlyerNumber(payload.frequentFlyerNumber, details);
+
+      if (details.length > 0) {
+        throw validationError(details);
+      }
+
+      const checkedInAt = new Date().toISOString();
+      const record = {
+        id: randomUUID(),
+        passengerId: passenger.id,
+        bookingReference: passenger.bookingReference,
+        seat,
+        baggage,
+        frequentFlyerNumber,
+        checkedInAt,
+        createdAt: checkedInAt,
+        confirmationCode: createConfirmationCode(),
+      };
+
+      const { savedRecord, updatedPassenger } = runInTransaction(() => {
+        const updated = passengerRepository.markCheckedIn(passenger.id, checkedInAt);
+
+        if (!updated) {
+          throw passengerAlreadyCheckedInError();
+        }
+
+        return {
+          updatedPassenger: updated,
+          savedRecord: checkinRepository.save(record),
+        };
+      });
+
+      return {
+        passenger: toPassengerView(updatedPassenger),
+        checkIn: toCheckInView(savedRecord, passenger),
+      };
+    },
   };
 }

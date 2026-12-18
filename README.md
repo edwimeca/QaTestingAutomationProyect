@@ -1,249 +1,266 @@
 # EEMC Airline · Web Check-in
 
-A local, production-shaped **QA automation training playground** for the fictional **EEMC Airline**. It includes a two-screen web check-in flow, an accessible UI, simulated network latency, a deterministic set of test bookings, and a versioned REST API.
+A local, production-shaped **QA automation training playground** for the fictional **EEMC Airline**. It includes a two-screen web check-in flow, an accessible UI, simulated network latency, a versioned REST API protected with **HTTP Basic Auth**, and a **local SQLite database** with migrations and an idempotent passenger seed.
 
 Everything in the application, API payloads, comments, and documentation is in English.
 
 ## Quick start
 
-**Requirements:** Node.js 18.18 or newer (Node 20/22/24 recommended).
+**Requirements:** Node.js 22 or newer (tested on Node 24) and npm.
 
 ```bash
 npm install
+# PowerShell: Copy-Item .env.example .env
+cp .env.example .env
 npm start
 ```
 
 Then open **http://localhost:3000**.
 
-After the one-time install, `npm start` is the only command needed. The server serves both the frontend and the API on the same port.
-
-```bash
-npm run dev     # same server with Node watch mode
-npm test        # API contract tests with simulated latency disabled
-```
-
-Change the port if needed:
+- `npm start` automatically creates the SQLite file, applies pending migrations and inserts missing seed passengers. No database server is required.
+- All `/api/v1` endpoints require HTTP Basic Auth. Credentials are read from `.env` (`API_BASIC_AUTH_USER` / `API_BASIC_AUTH_PASSWORD`); see [`.env.example`](.env.example) for the local-test-only values.
+- Missing `.env` credentials make the server fail fast with an actionable error instead of using a hardcoded fallback.
 
 ```powershell
-$env:PORT=4000; npm start
+$env:PORT=4000; npm start   # optional port override
 ```
 
-## Stopping the server
+## Commands
 
-### Normal shutdown
+| Command | Purpose |
+| --- | --- |
+| `npm start` | Migrate/seed SQLite when needed and start the web app + API |
+| `npm run dev` | Same server with Node watch mode |
+| `npm run db:migrate` | Apply pending SQL migrations |
+| `npm run db:seed` | Insert missing seed passengers idempotently |
+| `npm run db:reset` | Delete the local SQLite file, recreate the schema and reseed |
+| `npm run db:status` | Show database path, migration count, passenger/check-in counts |
+| `npm test` | Backend API + database tests with Node's built-in test runner |
+| `npm run test:api` | Alias of `npm test` |
+| `npm run test:e2e` | Playwright UI + API tests (resets SQLite and starts `npm run start:test`) |
+| `npm run start:test` | `db:reset` followed by `npm start` (used by Playwright) |
 
-Return to the terminal where `npm start` or `npm run dev` is running and press:
+> Playwright starts its own server with `reuseExistingServer: false`. Stop any manually started `npm start` process before running `npm run test:e2e`.
 
-```text
-Ctrl + C
-```
+## Configuration
 
-If Windows asks `Terminate batch job (Y/N)?`, enter `Y` or press `Ctrl + C` again. Closing the terminal window can leave the child Node.js process running on some Windows setups, so verify the port when in doubt.
+Configuration is loaded from the environment and the git-ignored `.env` file at the project root. Never commit `.env` or real credentials.
 
-### Verify the server is stopped (Windows PowerShell)
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `3000` | HTTP port |
+| `HOST` | `127.0.0.1` | Bind address; use `0.0.0.0` for LAN access |
+| `API_BASIC_AUTH_USER` | none (required) | HTTP Basic Auth username for `/api/v1` |
+| `API_BASIC_AUTH_PASSWORD` | none (required) | HTTP Basic Auth password for `/api/v1` |
+| `DATABASE_PATH` | `backend/data/eemc-airline.sqlite` | SQLite file path, relative to project root or absolute; `:memory:` supported |
+| `SEED_DATABASE` | `true` | Insert missing seed passengers on startup (idempotent) |
+| `API_LATENCY_MIN_MS` | `500` | Minimum simulated API delay |
+| `API_LATENCY_MAX_MS` | `800` | Maximum simulated API delay |
 
-```powershell
-Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue
-```
+The values in `.env.example` (`eemc_qa` / `eemc_qa_password`) and in the bundled Postman environment are **local test values only**.
 
-No output means nothing is listening on port 3000.
+## Authentication
 
-### Stop a server whose terminal was lost (Windows PowerShell)
+Every `/api/v1` endpoint, including `/api/v1/health`, is protected by HTTP Basic Auth:
 
-```powershell
-$connections = Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue
-$connections | Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object { Stop-Process -Id $_ -Force }
-```
+- Missing or malformed `Authorization` header → `401 Unauthorized` with error code `AUTHENTICATION_REQUIRED`.
+- Invalid username/password → `401 Unauthorized` with error code `INVALID_CREDENTIALS`.
+- `401` responses include `WWW-Authenticate: Basic realm="EEMC Airline API", charset="UTF-8"` and the standard error envelope.
+- Credentials are compared using SHA-256 digests and `crypto.timingSafeEqual`.
+- The static frontend (`/`) stays public; the browser's API calls need credentials.
 
-Alternative using `netstat`:
+Where credentials are provided:
 
-```powershell
-netstat -ano | findstr :3000
-```
+- **Postman:** collection-level Basic Auth uses `{{apiUser}}` / `{{apiPassword}}` from the environment.
+- **Playwright:** `playwright.config.ts` reads `.env` (`dotenv/config`) and adds Basic Auth to browser requests through `extraHTTPHeaders` / `httpCredentials`.
+- **curl:** use `-u "$API_BASIC_AUTH_USER:$API_BASIC_AUTH_PASSWORD"` or `-u eemc_qa:eemc_qa_password` locally.
 
-The last number on the matching line is the process ID. Stop only that process:
+## SQLite database
 
-```powershell
-Stop-Process -Id <PID> -Force
-```
+- Engine: local SQLite file through [`better-sqlite3`](https://github.com/WiseLibs/better-sqlite3) — no server or service to maintain.
+- Default file: `backend/data/eemc-airline.sqlite` (git-ignored).
+- Schema migrations: `backend/src/db/migrations/*.sql`, applied once each by `backend/src/db/migrate.js` and tracked in `schema_migrations`.
+- Seed: `backend/src/db/seeds/passengers.json` inserted with `INSERT OR IGNORE` by `backend/src/db/seed.js`. Running it repeatedly inserts nothing and never overwrites passenger state changed through the API.
+- Access layer: `backend/src/repositories/passenger.repository.js` and `checkin.repository.js` wrap prepared SQL statements; services and controllers never touch SQL directly.
 
-> Avoid `Stop-Process -Name node` without checking the PID first. It terminates **every** Node.js process on the machine, not just EEMC Airline.
+### Tables
 
-### macOS / Linux
+| Table | Key columns |
+| --- | --- |
+| `passengers` | `id` PK, `booking_reference` unique (case-insensitive), `surname`, `full_name`, `flight_number`, `route`, `email`, `checked_in` 0/1, `checked_in_at`, `created_at`, `updated_at` |
+| `checkins` | `id` PK, `passenger_id` FK → `passengers(id)` `ON DELETE CASCADE`, `booking_reference`, `seat_row`, `seat_letter`, `seat_label`, `baggage_code`, `frequent_flyer_number`, `confirmation_code` unique, `checked_in_at`, `created_at` |
+| `schema_migrations` | `version` PK, `applied_at` |
 
-The normal shutdown is still `Ctrl + C`. If the terminal was lost:
+Migrations also enforce that `checked_in = 1` always has `checked_in_at` and `checked_in = 0` has `NULL`.
 
-```bash
-lsof -nP -iTCP:3000 -sTCP:LISTEN
-kill <PID>
-```
+### Seeded passengers
 
-If you changed `PORT`, replace `3000` in the commands above with your port. Stopping the process also clears the in-memory check-in audit; no application history is written to disk.
+| Booking reference | Surname | Passenger | Flight | Route | Email | Initial state |
+| --- | --- | --- | --- | --- | --- | --- |
+| `REF100` | `Passenger` | Alex Passenger | `EM-402` | BOG - MDE | alex.passenger@eemc.com | Not checked in (`pax-001`) |
+| `REF200` | `Gomez` | Laura Gomez | `EM-105` | PEI - BOG | laura.gomez@eemc.com | Checked in (`pax-002`) |
+| `REF300` | `Smith` | John Smith | `EM-880` | CLO - CTG | john.smith@eemc.com | Not checked in (`pax-003`) |
+
+Matching stays case-insensitive and trims leading/trailing whitespace; both reference and surname must match the same record.
+
+### Stateful fixtures and reset
+
+Check-in now persists: a successful check-in sets `checked_in = 1`, stores `checked_in_at`, and writes an audit row in `checkins`. After that, searching the same passenger returns `409 PASSENGER_ALREADY_CHECKED_IN` and a repeat check-in is rejected with `409`.
+
+- `REF200` is seeded as already checked in.
+- `REF100` and `REF300` start eligible and stay eligible until they are checked in.
+- Deleting a passenger is allowed regardless of check-in state and cascades to `checkins`.
+- Run `npm run db:reset` to delete the local DB and restore the three seed records to their initial state.
+- `npm run db:seed` (also run on startup) only re-inserts missing seed rows; it does not reset existing state. If a seed passenger was deleted, restarting or running `db:seed` inserts it again.
 
 ## What is inside
 
 - **Search view** – case-insensitive, trimmed lookup by booking reference + surname.
 - **Seat selection & check-in view** – passenger summary, random seat, synchronized row/seat dropdowns, optional baggage, frequent flyer validation, travel-policy accordion, mandatory policy acceptance, and a 60-second inactivity timer.
 - **Confirmation modal** – confirmed seat, boarding-pass delivery message, `Accept` action, and a live 5-second auto-return countdown.
-- **Versioned API** – `/api/v1` with a repository layer that can be swapped for a database later.
-- **Simulated latency** – every `/api/v1` response is delayed by 500–800 ms by default, with visible loading states in the UI.
-- **Infinite repeatability** – REF100 and REF300 can complete check-in over and over without restarting the server.
+- **Versioned API** – `/api/v1` with controllers → services → repositories backed by SQLite, Basic Auth, and consistent success/error envelopes.
+- **Simulated latency** – authenticated `/api/v1` responses are delayed by 500–800 ms by default. Unauthorized requests return `401` immediately.
+- **Deterministic tests** – Node API/database tests use an isolated in-memory SQLite database; Playwright resets the local DB before each run.
 
 ![Check-in flow](docs/screenshots/checkin.png)
 
 See also the [mobile check-in layout](docs/screenshots/checkin-mobile.png).
 
-## Seeded bookings
-
-| Booking reference | Surname     | Passenger      | Flight   | Route     | Email                       | Status                    |
-| ----------------- | ----------- | -------------- | -------- | --------- | --------------------------- | ------------------------- |
-| `REF100`          | `Passenger` | Alex Passenger | `EM-402` | BOG - MDE | alex.passenger@eemc.com     | Eligible, repeatable      |
-| `REF200`          | `Gomez`     | Laura Gomez    | `EM-105` | PEI - BOG | laura.gomez@eemc.com        | Permanently checked in    |
-| `REF300`          | `Smith`     | John Smith     | `EM-880` | CLO - CTG | john.smith@eemc.com         | Eligible, repeatable      |
-
-Matching ignores leading/trailing whitespace and letter case. Both the booking reference **and** surname must match the same record.
-
-## Business rules and exact messages
-
-| Scenario | UI / API message | API status |
-| --- | --- | --- |
-| No matching booking | `Passenger Not found` | `404` |
-| Passenger is already checked in | `Passenger already check-in` | `409` |
-| Inactivity timeout | `Session expired due to inactivity` | n/a |
-| Successful check-in | Confirmation modal with confirmed seat and boarding-pass email | `201` |
-
-The warning modals use the API message as their accessible heading and expose a **Close** button.
-
-### Infinite repeatability
-
-Check-in does **not** mutate the seeded passenger record. The API writes an audit record to a separate in-memory repository (`backend/src/repositories/checkin.repository.js`), while eligibility continues to be based on the immutable seed. This is deliberate:
-
-- REF100 and REF300 remain eligible after every run.
-- REF200 is always blocked because its seed has `checkedIn: true`.
-- Automated suites never need a reset endpoint or a server restart.
-
-See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#infinite-repeatability-by-design) for the rationale.
-
-## The 60-second session
-
-The check-in view starts a 60-second inactivity countdown.
-
-- Every meaningful interaction resets it: pointer/click, key press, text input, seat change, baggage change, or policy toggle.
-- The indicator is visible as `Session status · 60s remaining`, backed by an ARIA progressbar that exposes `aria-valuenow`.
-- Submitting check-in stops the timer immediately.
-- When the timer expires, the UI returns to search and shows `Session expired due to inactivity`.
-- The timer is implemented with a deadline and a 250 ms check interval, so timeout accuracy is not tied to a single 1-second tick.
-
-The confirmation modal automatically returns to search after **5 seconds** and displays `Returning to start in 5...`, `4...`, `3...`, and so on. Clicking **Accept** returns immediately.
-
-## Testability contract
-
-The UI favours accessible roles and labels over brittle CSS paths.
-
-- Brand heading: `EEMC Airline`
-- Footer version: `v1.0.0-qa`
-- Search button: accessible name `Search`
-- Inputs: labels `Booking reference (PNR)` and `Surname`
-- Seat controls: labels `Row` and `Seat` (use an exact label match in automation)
-- Policy checkbox: label starting with `I accept the travel policies`
-- Check-in button: accessible name `Check-in`
-- Confirmation action: accessible name `Accept`
-- Dialogs: `role="dialog"` and `aria-modal="true"`
-
-Stable `data-testid` hooks are included for dynamic regions where useful:
-
-| Test id | Purpose |
-| --- | --- |
-| `app-version` | Footer application version |
-| `search-spinner` | Search loading spinner |
-| `app-modal` | Warning or confirmation dialog |
-| `return-countdown` | Confirmation auto-return countdown |
-| `checkin-submit` | Check-in submit button |
-| `session-countdown` | Inactivity countdown text |
-| `session-panel` | Inactivity status panel |
-| `assigned-seat` | Current selected seat |
-| `confirmed-seat` | Confirmed seat in the modal |
-| `boarding-pass-note` | Boarding-pass delivery message |
-
-See [`docs/QA-GUIDE.md`](docs/QA-GUIDE.md) for complete scenario checklists, selector examples, and timeout-testing recipes.
-
 ## API at a glance
 
-| Method | Endpoint | Description |
-| --- | --- | --- |
-| `GET` | `/api/v1/health` | Service status and version |
-| `GET` | `/api/v1/bookings/search?bookingReference=REF100&surname=Passenger` | Look up an eligible booking and receive a random seat |
-| `POST` | `/api/v1/checkin` | Confirm a seat/check-in and create a boarding-pass record |
+All endpoints require Basic Auth and return the standard `{ data, meta }` or `{ error, meta }` envelope.
 
-Example:
+| Method | Endpoint | Description | Success |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/health` | Service, version and SQLite status | `200` |
+| `GET` | `/api/v1/bookings/search?bookingReference=REF100&surname=Passenger` | Look up an eligible booking + random seat suggestion | `200` |
+| `POST` | `/api/v1/checkin` | Legacy UI check-in: validates seat/baggage/policies, marks passenger checked in and writes an audit row | `201` |
+| `GET` | `/api/v1/passengers` | List passengers | `200` |
+| `POST` | `/api/v1/passengers` | Create passenger (`checkedIn` optional, default `false`; `checkedIn: true` allowed) | `201` |
+| `GET` | `/api/v1/passengers/:id` | Get passenger by id | `200` |
+| `POST` | `/api/v1/passengers/:id/check-in` | Mark passenger checked in and set `checkedInAt` | `200` |
+| `DELETE` | `/api/v1/passengers/:id` | Delete passenger regardless of check-in state | `200` |
+
+Main error statuses: `400` validation/malformed JSON, `401` missing/invalid Basic Auth, `404` passenger/route not found, `409` duplicate booking reference or already checked in, `413` oversized body, `500` unexpected error.
+
+### Quick API examples
 
 ```bash
-curl "http://localhost:3000/api/v1/bookings/search?bookingReference=REF100&surname=Passenger"
+# Health (401 without credentials)
+curl -i "http://localhost:3000/api/v1/health"
+curl -i -u eemc_qa:eemc_qa_password "http://localhost:3000/api/v1/health"
+
+# Search eligible booking
+curl -i -u eemc_qa:eemc_qa_password \
+  "http://localhost:3000/api/v1/bookings/search?bookingReference=REF100&surname=Passenger"
+
+# Create a passenger (not checked in by default)
+curl -i -u eemc_qa:eemc_qa_password -X POST "http://localhost:3000/api/v1/passengers" \
+  -H "Content-Type: application/json" \
+  -d '{"bookingReference":"NEW100","surname":"Doe","fullName":"Jane Doe","flightNumber":"EM-777","route":"BOG - MDE","email":"jane.doe@eemc.com"}'
+
+# Check in by passenger id (use the id returned by POST /passengers)
+curl -i -u eemc_qa:eemc_qa_password -X POST "http://localhost:3000/api/v1/passengers/pax-001/check-in"
+
+# Delete a passenger regardless of check-in state
+curl -i -u eemc_qa:eemc_qa_password -X DELETE "http://localhost:3000/api/v1/passengers/pax-001"
 ```
 
-Every API response includes `meta.requestId` and `meta.timestamp`. A simulated delay is reported in the `X-Simulated-Latency-Ms` response header. Full request/response examples and error codes are in [`docs/API.md`](docs/API.md).
+See [`docs/API.md`](docs/API.md) for full payloads/errors and [`docs/REFACTOR-SUMMARY.md`](docs/REFACTOR-SUMMARY.md) for the refactor summary.
 
-## Configuration
+## Postman
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `PORT` | `3000` | HTTP port |
-| `HOST` | `127.0.0.1` | Bind address; use `0.0.0.0` for LAN access |
-| `API_LATENCY_MIN_MS` | `500` | Minimum simulated API delay |
-| `API_LATENCY_MAX_MS` | `800` | Maximum simulated API delay |
+Import both files from [`postman/`](postman):
 
-The latency override exists for fast automated runs. Product defaults are 500–800 ms; the bundled test suite uses `0` via dependency injection rather than environment variables.
+- `postman/EEMC-Airline.postman_collection.json` — collection-level Basic Auth (`{{apiUser}}` / `{{apiPassword}}`), folders for Auth, Bookings, Passengers CRUD/check-in and the legacy UI check-in flow, with status/body tests on every request.
+- `postman/EEMC-Airline.local.postman_environment.json` — `baseUrl`, `apiUser`, `apiPassword` (local test values, password stored as a Postman secret variable).
+
+Steps:
+
+1. `npm run db:reset && npm start`
+2. Import collection + environment in Postman and select **EEMC Airline - Local (QA)**.
+3. Run the collection with Collection Runner (requests are ordered and generate unique booking references at runtime).
+
+The environment values must match `.env`. If you change `.env`, update the Postman environment locally too.
+
+## Tests and Playwright verification
+
+```bash
+npm test             # Node: backend/tests/api.test.js + backend/tests/database.test.js (in-memory SQLite)
+npm run test:e2e     # Playwright: resets DB, starts start:test, runs UI + API tests
+```
+
+- `backend/tests/api.test.js` — 22 contract tests: Basic Auth (`401` missing/malformed/invalid, protected health), search rules, stateful check-in and audit persistence, passenger create/get/check-in/delete, duplicate/validation/404/409, cascade delete.
+- `backend/tests/database.test.js` — schema/migrations, idempotent seed, seed not overwriting app state, reset and FK cascade.
+- `tests/test_01_login_page.spec.ts` / `tests/test_02_check-in_page.spec.ts` — existing UI validations; Playwright supplies Basic Auth headers from `.env`.
+- `tests/test_03_api.spec.ts` — Playwright `APIRequestContext` + raw HTTP checks for `401` missing/invalid auth, explicit `Authorization` header, health + SQLite status, create/check-in/delete lifecycle, `400`/`409`, and stateful legacy check-in. See [`docs/REFACTOR-SUMMARY.md`](docs/REFACTOR-SUMMARY.md#verification-with-playwright).
 
 ## Project structure
 
 ```text
 .
 ├─ backend/
+│  ├─ scripts/db.js                # migrate | seed | reset | status CLI
 │  ├─ src/
-│  │  ├─ app.js                 # Express composition root
-│  │  ├─ server.js              # Single-command entry point
-│  │  ├─ config.js
-│  │  ├─ routes/v1/             # Versioned HTTP routes
-│  │  ├─ controllers/           # Request → service mapping
-│  │  ├─ services/              # Business rules
-│  │  ├─ repositories/          # In-memory persistence boundary
-│  │  ├─ middleware/            # Latency, errors, request context
-│  │  ├─ data/passengers.js     # Frozen seed records
+│  │  ├─ app.js                    # Express composition root (DB + auth + services)
+│  │  ├─ server.js                 # Single-command entry point
+│  │  ├─ config.js                 # Env/.env config, validation paths
+│  │  ├─ db/
+│  │  │  ├─ database.js            # Open SQLite, pragmas, migrate + seed
+│  │  │  ├─ migrate.js             # schema_migrations runner
+│  │  │  ├─ seed.js                # Idempotent seed insertion
+│  │  │  ├─ migrations/001_create_core_tables.sql
+│  │  │  └─ seeds/passengers.json
+│  │  ├─ middleware/
+│  │  │  ├─ basic-auth.js          # HTTP Basic Auth (timing-safe compare)
+│  │  │  ├─ latency.js
+│  │  │  ├─ request-context.js
+│  │  │  └─ error-handler.js
+│  │  ├─ routes/v1/                # Versioned HTTP routes (factories)
+│  │  ├─ controllers/              # Request → service mapping (factories)
+│  │  ├─ services/                 # Business rules (booking, checkin, passenger)
+│  │  ├─ repositories/             # SQLite data access (prepared statements)
+│  │  ├─ errors/                   # ApiError + domain errors
 │  │  └─ utils/
-│  └─ tests/api.test.js         # Node test runner API tests
-├─ frontend/
-│  ├─ index.html                # Shared header, workflow, footer
-│  ├─ css/                      # Tokens, layout, components, views
-│  ├─ assets/favicon.svg
-│  └─ js/
-│     ├─ app.js                 # Composition root + view registry
-│     ├─ core/                  # Router, API client, modal, constants
-│     └─ features/
-│        ├─ search/search-view.js
-│        └─ checkin/
-│           ├─ checkin-view.js
-│           └─ inactivity-timer.js
-└─ docs/
-   ├─ API.md
-   ├─ ARCHITECTURE.md
-   └─ QA-GUIDE.md
+│  └─ tests/
+│     ├─ api.test.js
+│     └─ database.test.js
+├─ frontend/                       # Native ES modules + modular CSS (no build step)
+├─ postman/
+│  ├─ EEMC-Airline.postman_collection.json
+│  └─ EEMC-Airline.local.postman_environment.json
+├─ tests/                          # Playwright UI + API tests
+├─ docs/
+│  ├─ API.md
+│  ├─ ARCHITECTURE.md
+│  ├─ QA-GUIDE.md
+│  └─ REFACTOR-SUMMARY.md
+├─ .env.example
+└─ playwright.config.ts
 ```
+
+## Stopping the server
+
+Press `Ctrl + C` in the terminal running `npm start` or `npm run dev`.
+
+Verify on Windows PowerShell:
+
+```powershell
+Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue
+```
+
+If a terminal was lost, stop only the listening process:
+
+```powershell
+$connections = Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue
+$connections | Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object { Stop-Process -Id $_ -Force }
+```
+
+Avoid `Stop-Process -Name node` without checking the PID first; it terminates every Node.js process on the machine.
 
 ## Documentation
 
-- [`docs/API.md`](docs/API.md) – endpoints, payloads, validation, latency, error contract.
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) – layering, extension recipes, future database migration.
+- [`docs/API.md`](docs/API.md) – endpoints, auth, payloads, validation, error contract.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) – layers, SQLite/migrations, auth, transactions, extension recipes.
 - [`docs/QA-GUIDE.md`](docs/QA-GUIDE.md) – E2E/API exercises, selectors, timeout and loading-state tests.
-
-## Scope and future phases
-
-The app intentionally stops at the check-in confirmation. The architecture is ready for:
-
-- seat maps and seat inventory;
-- baggage add-ons and ancillary services;
-- payment flows;
-- authentication and real booking retrieval;
-- persistent storage;
-- an admin/audit view and email delivery integration.
-
-No build step is required. All frontend code is native ES modules; CSS is modular vanilla CSS.
+- [`docs/REFACTOR-SUMMARY.md`](docs/REFACTOR-SUMMARY.md) – architecture changes, schema, commands, curl and Playwright verification.

@@ -19,9 +19,14 @@ jobs:
       run: npm ci
     - name: Install Playwright Browsers
       run: npx playwright install --with-deps
-    # Playwright's webServer config starts `npm start` and waits for
-    # http://127.0.0.1:3000/api/v1/health before running the tests.
+    # Playwright's webServer config runs `npm run start:test` (resets SQLite
+    # and starts the server) and waits for the public frontend at
+    # http://127.0.0.1:3000/ before running the tests. Configure the Basic Auth
+    # credentials as repository secrets (matching .env).
     - name: Run Playwright tests
+      env:
+        API_BASIC_AUTH_USER: ${{ secrets.API_BASIC_AUTH_USER }}
+        API_BASIC_AUTH_PASSWORD: ${{ secrets.API_BASIC_AUTH_PASSWORD }}
       run: npx playwright test
     - uses: actions/upload-artifact@v4
       if: ${{ !cancelled() }}

@@ -1,9 +1,12 @@
 import { Router } from 'express';
-import { searchBookingController } from '../../controllers/bookings.controller.js';
+import { createBookingsController } from '../../controllers/bookings.controller.js';
 import { asyncHandler } from '../../utils/async-handler.js';
 
-const router = Router();
+export function createBookingsRouter({ bookingService }) {
+  const router = Router();
+  const controller = createBookingsController({ bookingService });
 
-router.get('/search', asyncHandler(searchBookingController));
+  router.get('/search', asyncHandler(controller.searchBooking));
 
-export const bookingsRouter = router;
+  return router;
+}

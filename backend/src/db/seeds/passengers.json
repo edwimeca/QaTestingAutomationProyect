@@ -1,0 +1,35 @@
+[
+  {
+    "id": "pax-001",
+    "bookingReference": "REF100",
+    "surname": "Passenger",
+    "fullName": "Alex Passenger",
+    "flightNumber": "EM-402",
+    "route": "BOG - MDE",
+    "email": "alex.passenger@eemc.com",
+    "checkedIn": false,
+    "checkedInAt": null
+  },
+  {
+    "id": "pax-002",
+    "bookingReference": "REF200",
+    "surname": "Gomez",
+    "fullName": "Laura Gomez",
+    "flightNumber": "EM-105",
+    "route": "PEI - BOG",
+    "email": "laura.gomez@eemc.com",
+    "checkedIn": true,
+    "checkedInAt": "2026-01-10T08:00:00.000Z"
+  },
+  {
+    "id": "pax-003",
+    "bookingReference": "REF300",
+    "surname": "Smith",
+    "fullName": "John Smith",
+    "flightNumber": "EM-880",
+    "route": "CLO - CTG",
+    "email": "john.smith@eemc.com",
+    "checkedIn": false,
+    "checkedInAt": null
+  }
+]

@@ -1,9 +1,12 @@
 import { Router } from 'express';
-import { getHealthController } from '../../controllers/health.controller.js';
+import { createHealthController } from '../../controllers/health.controller.js';
 import { asyncHandler } from '../../utils/async-handler.js';
 
-const router = Router();
+export function createHealthRouter({ db }) {
+  const router = Router();
+  const controller = createHealthController({ db });
 
-router.get('/', asyncHandler(getHealthController));
+  router.get('/', asyncHandler(controller.getHealth));
 
-export const healthRouter = router;
+  return router;
+}

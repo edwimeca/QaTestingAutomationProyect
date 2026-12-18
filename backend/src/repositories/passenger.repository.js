@@ -1,48 +1,147 @@
-import { passengers } from '../data/passengers.js';
-import { normalizeLookup } from '../utils/normalize.js';
+function mapPassenger(row) {
+  if (!row) {
+    return null;
+  }
 
-function clonePassenger(passenger) {
-  return { ...passenger };
+  return {
+    id: row.id,
+    bookingReference: row.booking_reference,
+    surname: row.surname,
+    fullName: row.full_name,
+    flightNumber: row.flight_number,
+    route: row.route,
+    email: row.email,
+    checkedIn: row.checked_in === 1,
+    checkedInAt: row.checked_in_at ?? null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
 }
 
 /**
- * Passenger repository boundary.
+ * SQLite-backed passenger repository.
  *
- * The rest of the backend only talks to this object, so it can later be
- * replaced by a database or an external passenger service without changing
- * controllers or business rules.
+ * Controllers and services depend on this small interface only, so storage
+ * details (SQL, row mapping, prepared statements) stay in one place.
  */
-export const passengerRepository = {
-  /**
-   * Case-insensitive, whitespace-tolerant lookup by booking reference + surname.
-   * Both values must match the same record.
-   */
-  findByBookingReferenceAndSurname(bookingReference, surname) {
-    const normalizedReference = normalizeLookup(bookingReference);
-    const normalizedSurname = normalizeLookup(surname);
+export function createPassengerRepository(db) {
+  const statements = {
+    listAll: db.prepare('SELECT * FROM passengers ORDER BY booking_reference COLLATE NOCASE'),
+    findById: db.prepare('SELECT * FROM passengers WHERE id = ?'),
+    findByBookingReference: db.prepare(
+      'SELECT * FROM passengers WHERE booking_reference = ? COLLATE NOCASE',
+    ),
+    findByBookingReferenceAndSurname: db.prepare(
+      'SELECT * FROM passengers WHERE booking_reference = ? COLLATE NOCASE AND surname = ? COLLATE NOCASE',
+    ),
+    insert: db.prepare(`
+      INSERT INTO passengers (
+        id,
+        booking_reference,
+        surname,
+        full_name,
+        flight_number,
+        route,
+        email,
+        checked_in,
+        checked_in_at,
+        created_at,
+        updated_at
+      ) VALUES (
+        @id,
+        @bookingReference,
+        @surname,
+        @fullName,
+        @flightNumber,
+        @route,
+        @email,
+        @checkedIn,
+        @checkedInAt,
+        @createdAt,
+        @updatedAt
+      )
+    `),
+    markCheckedIn: db.prepare(`
+      UPDATE passengers
+      SET checked_in = 1, checked_in_at = @checkedInAt, updated_at = @updatedAt
+      WHERE id = @id AND checked_in = 0
+    `),
+    deleteById: db.prepare('DELETE FROM passengers WHERE id = ?'),
+  };
 
-    if (!normalizedReference || !normalizedSurname) {
+  function findById(id) {
+    if (typeof id !== 'string' || !id.trim()) {
       return null;
     }
 
-    const match = passengers.find(
-      (passenger) =>
-        normalizeLookup(passenger.bookingReference) === normalizedReference &&
-        normalizeLookup(passenger.surname) === normalizedSurname,
-    );
+    return mapPassenger(statements.findById.get(id.trim()));
+  }
 
-    return match ? clonePassenger(match) : null;
-  },
+  return {
+    listAll() {
+      return statements.listAll.all().map(mapPassenger);
+    },
 
-  findByBookingReference(bookingReference) {
-    const normalizedReference = normalizeLookup(bookingReference);
-    const match = passengers.find(
-      (passenger) => normalizeLookup(passenger.bookingReference) === normalizedReference,
-    );
-    return match ? clonePassenger(match) : null;
-  },
+    findById,
 
-  listAll() {
-    return passengers.map(clonePassenger);
-  },
-};
+    findByBookingReference(bookingReference) {
+      if (typeof bookingReference !== 'string' || !bookingReference.trim()) {
+        return null;
+      }
+
+      return mapPassenger(statements.findByBookingReference.get(bookingReference.trim()));
+    },
+
+    findByBookingReferenceAndSurname(bookingReference, surname) {
+      if (
+        typeof bookingReference !== 'string' ||
+        !bookingReference.trim() ||
+        typeof surname !== 'string' ||
+        !surname.trim()
+      ) {
+        return null;
+      }
+
+      return mapPassenger(
+        statements.findByBookingReferenceAndSurname.get(bookingReference.trim(), surname.trim()),
+      );
+    },
+
+    create(passenger) {
+      statements.insert.run({
+        id: passenger.id,
+        bookingReference: passenger.bookingReference,
+        surname: passenger.surname,
+        fullName: passenger.fullName,
+        flightNumber: passenger.flightNumber,
+        route: passenger.route,
+        email: passenger.email,
+        checkedIn: passenger.checkedIn ? 1 : 0,
+        checkedInAt: passenger.checkedIn ? passenger.checkedInAt : null,
+        createdAt: passenger.createdAt,
+        updatedAt: passenger.updatedAt,
+      });
+
+      return findById(passenger.id);
+    },
+
+    /** Atomically checks in a passenger. Returns null if not found or already checked in. */
+    markCheckedIn(id, checkedInAt) {
+      const result = statements.markCheckedIn.run({
+        id,
+        checkedInAt,
+        updatedAt: checkedInAt,
+      });
+
+      if (result.changes === 0) {
+        return null;
+      }
+
+      return findById(id);
+    },
+
+    deleteById(id) {
+      return statements.deleteById.run(id).changes > 0;
+    },
+  };
+}

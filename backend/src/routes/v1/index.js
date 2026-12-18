@@ -1,12 +1,19 @@
 import { Router } from 'express';
-import { bookingsRouter } from './bookings.routes.js';
-import { checkinRouter } from './checkin.routes.js';
-import { healthRouter } from './health.routes.js';
+import { createBookingsRouter } from './bookings.routes.js';
+import { createCheckinRouter } from './checkin.routes.js';
+import { createHealthRouter } from './health.routes.js';
+import { createPassengersRouter } from './passengers.routes.js';
 
-const router = Router();
+export function createV1Router({ services, db }) {
+  const router = Router();
 
-router.use('/health', healthRouter);
-router.use('/bookings', bookingsRouter);
-router.use('/checkin', checkinRouter);
+  router.use('/health', createHealthRouter({ db }));
+  router.use('/bookings', createBookingsRouter({ bookingService: services.bookingService }));
+  router.use('/checkin', createCheckinRouter({ checkinService: services.checkinService }));
+  router.use(
+    '/passengers',
+    createPassengersRouter({ passengerService: services.passengerService }),
+  );
 
-export const v1Router = router;
+  return router;
+}

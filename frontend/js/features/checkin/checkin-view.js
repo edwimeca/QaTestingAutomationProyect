@@ -480,7 +480,7 @@ export function createCheckinView({ api, navigate, setWorkflowStep, booking }) {
           notice: {
             tone: 'success',
             title: 'Check-in complete',
-            message: `Seat ${checkIn.seat.label} is confirmed for ${passenger.fullName}. Booking ${passenger.bookingReference} remains ready for another run whenever you need it.`,
+            message: `Seat ${checkIn.seat.label} is confirmed for ${passenger.fullName}. Booking ${passenger.bookingReference} is now checked in.`,
           },
         });
       },

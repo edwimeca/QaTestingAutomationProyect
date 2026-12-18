@@ -1,9 +1,12 @@
 import { Router } from 'express';
-import { checkInController } from '../../controllers/checkin.controller.js';
+import { createCheckinController } from '../../controllers/checkin.controller.js';
 import { asyncHandler } from '../../utils/async-handler.js';
 
-const router = Router();
+export function createCheckinRouter({ checkinService }) {
+  const router = Router();
+  const controller = createCheckinController({ checkinService });
 
-router.post('/', asyncHandler(checkInController));
+  router.post('/', asyncHandler(controller.checkIn));
 
-export const checkinRouter = router;
+  return router;
+}

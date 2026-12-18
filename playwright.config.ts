@@ -1,15 +1,20 @@
+import 'dotenv/config';
 import { defineConfig, devices } from '@playwright/test';
-
-/**
- * Read environment variables from file.
- * https://github.com/motdotla/dotenv
- */
-// import dotenv from 'dotenv';
-// import path from 'path';
-// dotenv.config({ path: path.resolve(__dirname, '.env') });
 
 const port = process.env.PORT ?? '3000';
 const baseURL = `http://127.0.0.1:${port}`;
+
+const apiUser = process.env.API_BASIC_AUTH_USER;
+const apiPassword = process.env.API_BASIC_AUTH_PASSWORD;
+
+if (!apiUser || !apiPassword) {
+  throw new Error(
+    'Missing API_BASIC_AUTH_USER / API_BASIC_AUTH_PASSWORD. Copy .env.example to .env before running Playwright.',
+  );
+}
+
+// Browser fetches hit the Basic Auth-protected API from the same origin.
+const basicAuthHeader = `Basic ${Buffer.from(`${apiUser}:${apiPassword}`).toString('base64')}`;
 
 /**
  * See https://playwright.dev/docs/test-configuration.
@@ -33,6 +38,15 @@ export default defineConfig({
     /* Base URL to use in actions like `await page.goto('/')`. */
     baseURL,
 
+    /* Browser context requests include Basic Auth for the protected API. */
+    extraHTTPHeaders: {
+      Authorization: basicAuthHeader,
+    },
+    httpCredentials: {
+      username: apiUser,
+      password: apiPassword,
+    },
+
     /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
@@ -44,7 +58,7 @@ export default defineConfig({
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
-    },   
+    },
 
     /* Test against mobile viewports. */
     // {
@@ -67,11 +81,15 @@ export default defineConfig({
     // },
   ],
 
-  /* Run the local app server before starting the tests (also works in CI). */
+  /*
+   * Run the local app server before starting the tests, resetting the SQLite
+   * fixtures first so stateful checks are repeatable on every run.
+   * Stop any manually started `npm start` server before running this suite.
+   */
   webServer: {
-    command: 'npm start',
-    url: `${baseURL}/api/v1/health`,
-    reuseExistingServer: !process.env.CI,
+    command: 'npm run start:test',
+    url: `${baseURL}/`,
+    reuseExistingServer: false,
     timeout: 120_000,
     stdout: 'pipe',
   },

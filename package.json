@@ -5,13 +5,19 @@
   "description": "EEMC Airline Web Check-in - a QA automation training playground with a versioned REST API and modular frontend.",
   "type": "module",
   "engines": {
-    "node": ">=18.18.0"
+    "node": ">=22"
   },
   "scripts": {
     "start": "node backend/src/server.js",
+    "start:test": "node backend/scripts/db.js reset && node backend/src/server.js",
     "dev": "node --watch backend/src/server.js",
-    "test": "node --test backend/tests/api.test.js",
-    "test:api": "node --test backend/tests/api.test.js"
+    "db:migrate": "node backend/scripts/db.js migrate",
+    "db:seed": "node backend/scripts/db.js seed",
+    "db:reset": "node backend/scripts/db.js reset",
+    "db:status": "node backend/scripts/db.js status",
+    "test": "node --test backend/tests/api.test.js backend/tests/database.test.js",
+    "test:api": "node --test backend/tests/api.test.js backend/tests/database.test.js",
+    "test:e2e": "playwright test"
   },
   "keywords": [
     "qa",
@@ -22,6 +28,8 @@
   ],
   "license": "MIT",
   "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "dotenv": "^18.0.10",
     "express": "^4.21.2"
   },
   "devDependencies": {

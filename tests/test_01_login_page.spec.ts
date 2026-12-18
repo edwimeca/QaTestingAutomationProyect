@@ -23,7 +23,7 @@ test.describe("Search Page Validation", () => {
     });
 
     test("Search wrong PNR", async ({ page }) => {
-        await page.goto('http://localhost:3000/');
+        await page.goto('/');
         await page.getByRole('textbox', { name: 'Booking reference (PNR)' }).fill(wrongPnr);
         await page.getByRole('textbox', { name: 'Surname' }).fill(surnamePaxNotCheckIn1);
         await page.getByRole('button', { name: 'Search' }).click();
@@ -32,7 +32,7 @@ test.describe("Search Page Validation", () => {
     });
 
     test("Search wrong Surname", async ({ page }) => {
-        await page.goto('http://localhost:3000/');
+        await page.goto('/');
         await page.getByRole('textbox', { name: 'Booking reference (PNR)' }).fill(pnrPaxNotCheckIn1);
         await page.getByRole('textbox', { name: 'Surname' }).fill(wrongSurname);
         await page.getByRole('button', { name: 'Search' }).click();
@@ -41,7 +41,7 @@ test.describe("Search Page Validation", () => {
     });
 
     test("Search wrong PNR & Surname", async ({ page }) => {
-        await page.goto('http://localhost:3000/');
+        await page.goto('/');
         await page.getByRole('textbox', { name: 'Booking reference (PNR)' }).fill(wrongPnr);
         await page.getByRole('textbox', { name: 'Surname' }).fill(wrongSurname);
         await page.getByRole('button', { name: 'Search' }).click();
@@ -50,7 +50,7 @@ test.describe("Search Page Validation", () => {
     });
 
     test("Search PAX AlreadyChek-in", async ({ page }) => {
-        await page.goto('http://localhost:3000/');
+        await page.goto('/');
         await page.getByRole('textbox', { name: 'Booking reference (PNR)' }).fill(pnrPaxAlreadyCheckIn1);
         await page.getByRole('textbox', { name: 'Surname' }).fill(surnamePaxAlreadyCheckIn);
         await page.getByRole('button', { name: 'Search' }).click();

@@ -6,11 +6,15 @@ This guide turns the app into a set of deliberate automation exercises. Every ru
 
 | Reference | Surname | Expected result |
 | --- | --- | --- |
-| `REF100` | `Passenger` | Eligible; repeatable forever |
-| `REF200` | `Gomez` | `Passenger already check-in` (permanent) |
-| `REF300` | `Smith` | Eligible; repeatable forever |
+| `REF100` | `Passenger` | Eligible initially; `409` after a successful check-in |
+| `REF200` | `Gomez` | `Passenger already check-in` (seeded checked in) |
+| `REF300` | `Smith` | Eligible initially; `409` after a successful check-in |
 
 Matching is case-insensitive and trims leading/trailing whitespace. Both fields must match the same record.
+
+The fixtures now live in SQLite (`backend/src/db/seeds/passengers.json`). Run `npm run db:reset` to restore them after stateful tests, or run `npm run test:e2e`, which resets the database and starts the server through `npm run start:test`.
+
+Every `/api/v1` request requires HTTP Basic Auth. `playwright.config.ts` loads `.env` and adds the `Authorization` header to browser requests, so UI tests work without changing their page code. API tests create explicit contexts with `httpCredentials` or an explicit header.
 
 ## Locator strategy
 
@@ -159,7 +163,7 @@ Fast approach with Playwright's clock:
 ```js
 const page = await context.newPage();
 await page.clock.install();
-await page.goto('http://localhost:3000');
+await page.goto('/');
 
 await page.getByLabel('Booking reference (PNR)').fill('REF300');
 await page.getByLabel('Surname').fill('Smith');
@@ -200,9 +204,14 @@ await page.clock.fastForward(5_100);
 await expect(page.getByRole('dialog')).toHaveCount(0);
 ```
 
-### 13. Repeatability
+### 13. Stateful check-in and reset
 
-Run the complete flow twice for REF100 and twice for REF300 in the same server session. All four attempts must reach confirmation. REF200 must still fail every time. No restart or reset call is needed.
+1. Start from a freshly seeded database (`npm run db:reset` or `npm run start:test`).
+2. Complete the check-in flow once for `REF100`.
+3. Search `REF100` / `Passenger` again in the same server session: the API returns `409 PASSENGER_ALREADY_CHECKED_IN` and the UI shows `Passenger already check-in`.
+4. `REF200` always returns `409` because it is seeded checked in.
+5. Run `npm run db:reset` (or restart Playwright) to restore `REF100` and `REF300` to eligible.
+6. Deleting a passenger via `DELETE /api/v1/passengers/:id` works whether the passenger is checked in or not; its audit rows cascade-delete.
 
 ## Loading and latency assertions
 
@@ -229,12 +238,18 @@ To reduce latency in a suite, run the server with `API_LATENCY_MIN_MS=0` and `AP
 
 Base URL: `http://localhost:3000/api/v1`
 
+Every request needs Basic Auth (`Authorization: Basic <base64(user:password)>`). With Playwright you can use `httpCredentials`:
+
 ```js
-// Successful search (trimmed, case-insensitive)
-const res = await fetch(
-  `${base}/bookings/search?bookingReference=%20ref100%20&surname=%20PASSENGER%20`,
+// Successful search (trimmed, case-insensitive) with Basic Auth
+const context = await request.newContext({
+  baseURL: 'http://127.0.0.1:3000',
+  httpCredentials: { username: process.env.API_BASIC_AUTH_USER, password: process.env.API_BASIC_AUTH_PASSWORD },
+});
+const res = await context.get(
+  '/api/v1/bookings/search?bookingReference=%20ref100%20&surname=%20PASSENGER%20',
 );
-expect(res.status).toBe(200);
+expect(res.status()).toBe(200);
 const body = await res.json();
 expect(body.data.passenger.bookingReference).toBe('REF100');
 expect(body.data.seatAssignment.label).toMatch(/^[1-9][A-C]$/);
@@ -245,13 +260,19 @@ Negative matrix:
 
 | Request | Status | Code | Message |
 | --- | --- | --- | --- |
+| Any `/api/v1` request without `Authorization` | 401 | `AUTHENTICATION_REQUIRED` | `Authentication required.` |
+| Any `/api/v1` request with wrong credentials | 401 | `INVALID_CREDENTIALS` | `Invalid credentials.` |
 | `REF999` / `Nobody` search | 404 | `PASSENGER_NOT_FOUND` | `Passenger Not found` |
 | `REF200` / `Gomez` search | 409 | `PASSENGER_ALREADY_CHECKED_IN` | `Passenger already check-in` |
 | Search with missing surname | 400 | `VALIDATION_ERROR` | `Booking reference and surname are required.` |
 | Check-in without policies | 400 | `VALIDATION_ERROR` | details include `acceptedPolicies` |
 | Check-in with row 10 / letter D | 400 | `VALIDATION_ERROR` | details include `seat` |
 | Check-in with `12AB` flyer | 400 | `VALIDATION_ERROR` | details include `frequentFlyerNumber` |
-| Unknown `/api/v1` route | 404 | `API_ROUTE_NOT_FOUND` | The requested API route was not found. |
+| Create passenger missing required fields | 400 | `VALIDATION_ERROR` | details include missing fields |
+| Create passenger with duplicate PNR | 409 | `PASSENGER_ALREADY_EXISTS` | `A passenger with this booking reference already exists.` |
+| Check-in unknown passenger id | 404 | `PASSENGER_NOT_FOUND` | `Passenger Not found` |
+| Check-in already checked-in passenger id | 409 | `PASSENGER_ALREADY_CHECKED_IN` | `Passenger already check-in` |
+| Unknown `/api/v1` route (authenticated) | 404 | `API_ROUTE_NOT_FOUND` | The requested API route was not found. |
 
 Valid check-in payload:
 
@@ -266,17 +287,27 @@ Valid check-in payload:
 }
 ```
 
-Successful response assertions:
+Successful response assertions (fresh/reset database):
 
 - status `201`;
 - `data.checkIn.seat.label === '4B'`;
 - confirmation code matches `/^EEMC-[A-F0-9]{6}$/`;
 - `boardingPass.deliveryEmail` equals the passenger email;
 - `boardingPass.deliveryStatus === 'queued'`;
-- `data.passenger.checkedIn === false` (proves repeatability);
-- a second identical request also returns `201`.
+- `data.passenger.checkedIn === true`;
+- `data.passenger.checkedInAt` is an ISO timestamp equal to `data.checkIn.checkedInAt`;
+- a second identical request returns `409 PASSENGER_ALREADY_CHECKED_IN`;
+- a subsequent search for `REF100` / `Passenger` returns `409`.
 
-The bundled `backend/tests/api.test.js` demonstrates this end to end with Node's built-in test runner.
+Passenger endpoint assertions:
+
+- `POST /api/v1/passengers` → `201`, `checkedIn: false` and `checkedInAt: null` by default;
+- sending `"checkedIn": true` → `201` with a timestamp;
+- `POST /api/v1/passengers/:id/check-in` → `200`, sets `checkedIn: true` + `checkedInAt`;
+- repeating the id check-in → `409`;
+- `DELETE /api/v1/passengers/:id` → `200` for both checked-in and not-checked-in passengers; subsequent `GET` → `404`.
+
+The bundled `backend/tests/api.test.js` and `backend/tests/database.test.js` demonstrate this end to end with Node's built-in test runner and an isolated in-memory SQLite database per API test.
 
 ## Accessibility checks
 
