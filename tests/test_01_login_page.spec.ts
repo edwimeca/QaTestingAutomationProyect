@@ -58,7 +58,7 @@ test.describe("Search Page Validation", () => {
         await page.getByTestId('warning-close').click();
     });
 
-    test("",async({page})=>{
+    test("Search Pax Happy Path",async({page})=>{
         await page.goto('/');
         await page.getByRole('textbox', { name: 'Booking reference (PNR)' }).fill(pnrPaxNotCheckIn2);
         await page.getByRole('textbox', { name: 'Surname' }).fill(surnamePaxNotCheckIn2);
